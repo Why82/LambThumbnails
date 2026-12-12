@@ -13,19 +13,57 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Send Discord notification
+      - name: Send Discord embed
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          COMMIT_URL: ${{ github.event.head_commit.url }}
-          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+          ADDED_FILES: ${{ toJSON(github.event.commits.*.added) }}
+          MODIFIED_FILES: ${{ toJSON(github.event.commits.*.modified) }}
         run: |
-          if [ -z "$WEBHOOK" ]; then
-            echo "Discord webhook is missing!"
-            exit 1
+          FILE=$(jq -rn \
+            --argjson added "$ADDED_FILES" \
+            --argjson modified "$MODIFIED_FILES" \
+            '[$added[][], $modified[][]]
+            | map(select(startswith("thumbs/")))
+            | map(select(test("\\.(jpg|jpeg|png|webp)$"; "i")))
+            | first // empty')
+
+          if [ -z "$FILE" ]; then
+            echo "No thumbnail found."
+            exit 0
           fi
 
-          curl -f -sS -H "Content-Type: application/json" \
-            -d "$(jq -n \
-              --arg content "🐑 **LambThumbnails** | New thumbnail uploaded!\n📝 ${COMMIT_MESSAGE}\n🔗 ${COMMIT_URL}" \
-              '{content: $content}')" \
+          LEVEL_ID=$(basename "$FILE")
+          LEVEL_ID="${LEVEL_ID%.*}"
+
+          IMAGE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/${FILE}"
+
+          DATE=$(date -u '+%d %B %Y %H:%M UTC')
+
+          jq -n \
+            --arg id "$LEVEL_ID" \
+            --arg image "$IMAGE_URL" \
+            --arg date "$DATE" \
+            '{
+              embeds: [{
+                title: "🖼️ New Thumbnail!",
+                color: 9133302,
+                fields: [
+                  {
+                    name: "Level ID:",
+                    value: $id,
+                    inline: false
+                  }
+                ],
+                image: {
+                  url: $image
+                },
+                footer: {
+                  text: ("🐑 Admin • " + $date)
+                }
+              }]
+            }' > payload.json
+
+          curl -f -sS \
+            -H "Content-Type: application/json" \
+            -d @payload.json \
             "$WEBHOOK"
