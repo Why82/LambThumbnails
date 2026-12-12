@@ -1,13 +1,17 @@
+
 name: LambThumbnails Discord Notification
 
 'on':
   push:
     paths:
       - 'thumbs/**'
+      - '.github/workflows/thumbnail-notification.yml'
+  workflow_dispatch:
 
 jobs:
   notify:
     runs-on: ubuntu-latest
+
     steps:
       - name: Send Discord notification
         env:
@@ -15,6 +19,13 @@ jobs:
           COMMIT_URL: ${{ github.event.head_commit.url }}
           COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
         run: |
-          curl -H "Content-Type: application/json" \
-          -d "{\"content\":\"🐑 **LambThumbnails**\\nA new thumbnail has been uploaded!\\n📝 ${COMMIT_MESSAGE}\\n🔗 ${COMMIT_URL}\"}" \
-          "$WEBHOOK"
+          if [ -z "$WEBHOOK" ]; then
+            echo "Discord webhook is missing!"
+            exit 1
+          fi
+
+          curl -f -sS -H "Content-Type: application/json" \
+            -d "$(jq -n \
+              --arg content "🐑 **LambThumbnails** | New thumbnail uploaded!\n📝 ${COMMIT_MESSAGE}\n🔗 ${COMMIT_URL}" \
+              '{content: $content}')" \
+            "$WEBHOOK"
