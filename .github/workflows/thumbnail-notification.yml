@@ -1,1 +1,20 @@
+name: LambThumbnails Discord Notification
 
+on:
+  push:
+    paths:
+      - 'thumbs/**'
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Discord notification
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
+          COMMIT_MESSAGE: ${{ github.event.head_commit.message }}
+        run: |
+          curl -H "Content-Type: application/json" \
+          -d "{\"content\":\"🐑 **LambThumbnails**\\nA new thumbnail has been uploaded!\\n📝 ${COMMIT_MESSAGE}\\n🔗 ${COMMIT_URL}\"}" \
+          "$WEBHOOK"
