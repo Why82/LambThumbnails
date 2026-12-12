@@ -5,7 +5,6 @@ name: LambThumbnails Discord Notification
   push:
     paths:
       - 'thumbs/**'
-      - '.github/workflows/thumbnail-notification.yml'
   workflow_dispatch:
 
 jobs:
@@ -13,38 +12,54 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Send Discord embed
+      - name: Find new thumbnail
+        id: thumbnail
         env:
-          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          COMMIT_URL: ${{ github.event.head_commit.url }}
-          ADDED_FILES: ${{ toJSON(github.event.commits.*.added) }}
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
-          FILE=$(echo "$ADDED_FILES" | jq -r '[.[][] | select(startswith("thumbs/")) | select(test("\\.(jpg|jpeg|png|webp)$"; "i"))] | first // empty')
+          FILES=$(gh api \
+            "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$SHA" \
+            --jq '.files[].filename')
+
+          FILE=$(echo "$FILES" | grep -E '^thumbs/.*\.(jpg|jpeg|png|webp)$' | head -n 1)
 
           if [ -z "$FILE" ]; then
-            echo "No new thumbnail found."
+            echo "No thumbnail found."
             exit 0
           fi
 
-          LEVEL_ID=$(basename "$FILE")
-          LEVEL_ID="${LEVEL_ID%.*}"
+          ID=$(basename "$FILE")
+          ID="${ID%.*}"
 
-          IMAGE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/${FILE}"
+          echo "file=$FILE" >> "$GITHUB_OUTPUT"
+          echo "id=$ID" >> "$GITHUB_OUTPUT"
+
+      - name: Send Discord embed
+        if: steps.thumbnail.outputs.file != ''
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          FILE: ${{ steps.thumbnail.outputs.file }}
+          LEVEL_ID: ${{ steps.thumbnail.outputs.id }}
+          SHA: ${{ github.sha }}
+        run: |
+          IMAGE="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$SHA/$FILE"
 
           jq -n \
             --arg id "$LEVEL_ID" \
-            --arg image "$IMAGE_URL" \
-            --arg commit "$COMMIT_URL" \
+            --arg image "$IMAGE" \
             '{
               embeds: [{
-                title: "New thumbnail added! 🐑",
-                color: 7506394,
+                title: "🖼️ New Thumbnail!",
+                color: 9133302,
                 fields: [
-                  {name: "Level ID", value: $id, inline: true}
+                  {name: "Level ID:", value: $id}
                 ],
                 image: {url: $image},
-                footer: {text: "Powered by LAMB GDPS"},
-                url: $commit
+                footer: {
+                  text: "🐑 Admin • LAMB GDPS"
+                }
               }]
             }' > payload.json
 
