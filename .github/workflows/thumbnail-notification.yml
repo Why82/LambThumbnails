@@ -16,19 +16,13 @@ jobs:
       - name: Send Discord embed
         env:
           WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          COMMIT_URL: ${{ github.event.head_commit.url }}
           ADDED_FILES: ${{ toJSON(github.event.commits.*.added) }}
-          MODIFIED_FILES: ${{ toJSON(github.event.commits.*.modified) }}
         run: |
-          FILE=$(jq -rn \
-            --argjson added "$ADDED_FILES" \
-            --argjson modified "$MODIFIED_FILES" \
-            '[$added[][], $modified[][]]
-            | map(select(startswith("thumbs/")))
-            | map(select(test("\\.(jpg|jpeg|png|webp)$"; "i")))
-            | first // empty')
+          FILE=$(echo "$ADDED_FILES" | jq -r '[.[][] | select(startswith("thumbs/")) | select(test("\\.(jpg|jpeg|png|webp)$"; "i"))] | first // empty')
 
           if [ -z "$FILE" ]; then
-            echo "No thumbnail found."
+            echo "No new thumbnail found."
             exit 0
           fi
 
@@ -37,29 +31,20 @@ jobs:
 
           IMAGE_URL="https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/${GITHUB_SHA}/${FILE}"
 
-          DATE=$(date -u '+%d %B %Y %H:%M UTC')
-
           jq -n \
             --arg id "$LEVEL_ID" \
             --arg image "$IMAGE_URL" \
-            --arg date "$DATE" \
+            --arg commit "$COMMIT_URL" \
             '{
               embeds: [{
-                title: "🖼️ New Thumbnail!",
-                color: 9133302,
+                title: "New thumbnail added! 🐑",
+                color: 7506394,
                 fields: [
-                  {
-                    name: "Level ID:",
-                    value: $id,
-                    inline: false
-                  }
+                  {name: "Level ID", value: $id, inline: true}
                 ],
-                image: {
-                  url: $image
-                },
-                footer: {
-                  text: ("🐑 Admin • " + $date)
-                }
+                image: {url: $image},
+                footer: {text: "Powered by LAMB GDPS"},
+                url: $commit
               }]
             }' > payload.json
 
