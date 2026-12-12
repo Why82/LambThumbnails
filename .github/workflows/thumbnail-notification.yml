@@ -1,6 +1,6 @@
 name: LambThumbnails Discord Notification
 
-on:
+"on":
   push:
     paths:
       - 'thumbs/**'
